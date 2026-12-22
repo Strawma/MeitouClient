@@ -1,3 +1,4 @@
+using Meitou.Content;
 using Meitou.Join;
 
 namespace Meitou.Game.Host.Steamworks;
@@ -51,10 +52,37 @@ sealed class SteamHosting : IDisposable
 
     /// <summary>
     /// Starts hosting on virtual port <paramref name="virtualPort"/> with a lobby for <paramref name="maxPlayers"/> (0: no limit of the server's);
-    /// null when the session has no Steam connection.
+    /// null when the session has no Steam connection or runs as an anonymous game server (which cannot create lobbies).
     /// </summary>
-    public static SteamHosting? Start(int virtualPort, int maxPlayers) =>
-        SteamSession.Current?.Online is { } runtime ? new SteamHosting(runtime, virtualPort, maxPlayers) : null;
+    public static SteamHosting? Start(int virtualPort, int maxPlayers)
+    {
+        if (SteamSession.Current?.Online is not { } runtime) return null;
+        if (!runtime.IsGameServer) return new SteamHosting(runtime, virtualPort, maxPlayers);
+
+        string target = $"{runtime.LocalSteamId}:{virtualPort}";
+        Console.WriteLine($"steam     dedicated gameserver: steamid {runtime.LocalSteamId}, virtual port {virtualPort} "
+            + $"(connect with: --transport steam --connect {target})");
+        WriteConnectFile(target);
+        return null;
+    }
+
+    /// <summary>
+    /// Writes the active dedicated game server's <c>&lt;steamid64&gt;:&lt;vport&gt;</c> connect target to <c>steam-connect.txt</c>.
+    /// </summary>
+    static void WriteConnectFile(string target)
+    {
+        try
+        {
+            string? dataDir = Environment.GetEnvironmentVariable(DataFolder.EnvironmentVariable);
+            string dir = !string.IsNullOrEmpty(dataDir) ? dataDir : Environment.CurrentDirectory;
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "steam-connect.txt"), target + "\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"steam     could not write steam-connect.txt ({e.Message})");
+        }
+    }
 
     /// <summary>
     /// Makes the lobby, as large as the server's player limit when it has one, and sets its data; 0, with the reason logged, when it cannot.

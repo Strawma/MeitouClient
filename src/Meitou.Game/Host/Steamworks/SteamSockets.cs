@@ -157,6 +157,16 @@ sealed unsafe class SteamSockets(SteamInterface sockets)
         ((delegate* unmanaged[Cdecl]<nint, uint, byte*, int, byte*, int>)sockets.Method(16))(sockets.Pointer, connection, status, 0, null) == ResultOk;
 
     /// <summary>
+    /// Starts fetching the authentication certificate (<c>InitAuthentication</c>, slot 22); returns the current <c>ESteamNetworkingAvailability</c>.
+    /// </summary>
+    public int InitAuthentication() => ((delegate* unmanaged[Cdecl]<nint, int>)sockets.Method(22))(sockets.Pointer);
+
+    /// <summary>
+    /// Dispatches callbacks queued on this sockets interface (<c>RunCallbacks</c>, slot 41).
+    /// </summary>
+    public void RunCallbacks() => ((delegate* unmanaged[Cdecl]<nint, void>)sockets.Method(41))(sockets.Pointer);
+
+    /// <summary>
     /// Makes a group the messages of its connections are received from together (<c>CreatePollGroup</c>, slot 24).
     /// </summary>
     public uint CreatePollGroup() => ((delegate* unmanaged[Cdecl]<nint, uint>)sockets.Method(24))(sockets.Pointer);

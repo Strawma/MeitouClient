@@ -28,13 +28,14 @@ sealed unsafe class SteamSession : IDisposable
 
     /// <summary>
     /// Starts Steamworks: with <paramref name="library"/> Kenshi's own library (<see cref="SteamApiLibrary"/>, Windows and Linux), with
-    /// <paramref name="online"/> the connection to the Steam client that multiplayer uses. Null, with the reasons logged, when none starts.
+    /// <paramref name="online"/> the Steam networking runtime (either the desktop client or an anonymous headless game server when
+    /// <paramref name="gameServer"/> is true). Null, with the reasons logged, when none starts.
     /// </summary>
-    public static SteamSession? TryStart(GameInstall install, bool library, bool online)
+    public static SteamSession? TryStart(GameInstall install, bool library, bool online, bool gameServer = false)
     {
         var session = new SteamSession();
         if (library) session.StartLibrary(install);
-        if (online) session.StartOnline();
+        if (online) session.StartOnline(gameServer);
         if (session._library == 0 && session.Online is null) return null;
 
         Current = session;
@@ -245,14 +246,15 @@ sealed unsafe class SteamSession : IDisposable
     }
 
     /// <summary>
-    /// Connects to the Steam client and listens for the friends list's join requests; logs why when it cannot, and the game uses its other transports.
+    /// Connects to Steam (desktop client or anonymous headless game server) and listens for join requests; logs why when it cannot, and the game
+    /// uses its other transports.
     /// </summary>
-    void StartOnline()
+    void StartOnline(bool gameServer = false)
     {
         _onlineTried = true;
         try
         {
-            Online = SteamRuntime.TryStart(out string? skipped);
+            Online = gameServer ? SteamRuntime.TryStartGameServer(out string? skipped) : SteamRuntime.TryStart(out skipped);
             OnlineProblem = skipped;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)
@@ -263,6 +265,12 @@ sealed unsafe class SteamSession : IDisposable
         if (Online is null)
         {
             Console.WriteLine($"Steam online: not used ({OnlineProblem}).");
+            return;
+        }
+
+        if (Online.IsGameServer)
+        {
+            Console.WriteLine($"Steam online: connected as anonymous game server ({Online.LocalSteamId}, {SteamSockets.Version}).");
             return;
         }
 

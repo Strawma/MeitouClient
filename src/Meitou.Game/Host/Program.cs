@@ -138,7 +138,8 @@ static class Program
 
         bool library = !world.Headless;
         bool online = !game.NoSteamOnline && (library || game.WantsSteamNetwork);
-        return library || online ? SteamSession.TryStart(install, library, online) : null;
+        bool gameServer = game.Server && !game.StopWithHost && SteamTransports.Wanted(game);
+        return library || online ? SteamSession.TryStart(install, library, online, gameServer) : null;
     }
 
     /// <summary>

@@ -1,0 +1,69 @@
+# Builds and publishes the fork's headless Steam SDR dedicated server image to GHCR.
+# Uses v0.56.0's embedded tag and commit so ModParityLocal.Engine matches unmodified 0.56.0 clients.
+name: Fork server image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - headless-steam-gameserver
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/strawma/meitou-server
+  MEITOU_VERSION: "0.56.0"
+  BASE_TAG: "v0.56.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Quick tests
+        run: dotnet test --filter "Category!=Slow&Category!=Bench" -c Release
+
+      - name: Publish headless Linux server build
+        run: |
+          COMMIT="$(git rev-parse --short=9 "$BASE_TAG")"
+          mkdir -p "$RUNNER_TEMP/context/package"
+          dotnet publish src/Meitou.Game/Meitou.Game.csproj -c Release -r linux-x64 --self-contained true \
+            -p:DebugType=embedded -p:Version="$MEITOU_VERSION" -p:InformationalVersion="$MEITOU_VERSION" \
+            -p:BuildGitTag="$BASE_TAG" "-p:BuildGitCommit=$COMMIT" \
+            -o "$RUNNER_TEMP/context/package"
+          find "$RUNNER_TEMP/context/package" \( -name '*.dbg' -o -name '*.dwarf' \) -delete
+          chmod +x "$RUNNER_TEMP/context/package/MeitouClient"
+          cp server/Dockerfile server/entrypoint.sh "$RUNNER_TEMP/context/"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ runner.temp }}/context
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.MEITOU_VERSION }}-steam-sdr
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.MEITOU_VERSION }}-steam-sdr
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.title=Meitou dedicated server (headless Steam SDR)

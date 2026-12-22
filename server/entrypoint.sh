@@ -7,9 +7,11 @@ set -e
 mkdir -p /data/logs
 
 world=
+listen=
 for arg in "$@"; do
     case "$arg" in
         --new-game|--load|--continue) world=given ;;
+        --listen) listen=given ;;
     esac
 done
 
@@ -21,4 +23,8 @@ if [ -z "$world" ]; then
     fi
 fi
 
-exec /opt/meitou/MeitouClient --server --no-gpu --listen 27015 "$@"
+if [ -z "$listen" ]; then
+    set -- --listen 27015 "$@"
+fi
+
+exec /opt/meitou/MeitouClient --server --no-gpu "$@"
